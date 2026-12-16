@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f766e">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>My Expense Tracker</title>
+<meta name="claude:search" content="A simple expense tracker. Add an amount, category, date and note, see the total for this month by category, and delete entries. Mobile-friendly, saved in the viewer's browser.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f6f5;--card:#fff;--text:#17221f;--muted:#5d6b67;--accent:#0f766e;--on:#fff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101816;--card:#1a2623;--text:#eef4f2;--muted:#a9bab5;--accent:#4fd1c0;--on:#05201c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101816;--card:#1a2623;--text:#eef4f2;--muted:#a9bab5;--accent:#4fd1c0;--on:#05201c;color-scheme:dark}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:20px 16px}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-bottom:14px}
+#total{font-size:2.2rem;font-weight:700;color:var(--accent)}
+input,select,button{font:inherit;width:100%;padding:11px;margin-top:8px;border-radius:9px;border:1px solid var(--muted);background:var(--card);color:var(--text)}
+button{background:var(--accent);color:var(--on);border:0;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bg)}
+.row span{overflow-wrap:anywhere}
+.row button{width:auto;margin:0;padding:4px 10px;background:none;color:var(--muted)}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<select id="lang" aria-label="Language"><option value="0">English</option><option value="1">తెలుగు</option><option value="2">हिन्दी</option></select>
+<h1 data-t="0">My expenses</h1>
+<div class="card" id="auth" hidden>
+<div id="out"><b>Login to save online</b><input id="email" type="email" placeholder="Email" aria-label="Email"><input id="pass" type="password" placeholder="Password (6+ characters)" aria-label="Password"><button id="login" type="button">Login</button><button id="signup" type="button">Create account</button><button id="reset" type="button">Forgot password</button><div id="phonebox" hidden><p>Or login with mobile number</p><input id="phone" type="tel" autocomplete="tel" placeholder="Mobile number (10 digits)" aria-label="Mobile number"><button id="sendotp" type="button">Send OTP</button><div id="otpbox" hidden><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit OTP" aria-label="OTP"><button id="verify" type="button">Verify OTP</button></div><div id="captcha"></div></div></div>
+<div id="in" hidden><small id="who"></small><button id="logout" type="button">Logout</button></div>
+<small id="amsg" role="status"></small></div>
+<input id="month" type="month" aria-label="Month">
+<div class="card"><small id="period">Spent this month</small><div id="total">₹0</div><div id="cats"></div><p id="tip"></p></div>
+<div class="card"><b data-t="2">Monthly budget (₹)</b><input id="budget" type="number" min="0" aria-label="Budget"><div id="left" role="status"></div></div>
+<form class="card" id="f">
+<input id="quick" placeholder="250 lunch" aria-label="Quick entry">
+<button type="button" id="mic">🎤</button>
+<input id="amt" type="number" min="0.01" step="0.01" placeholder="Amount (₹)" aria-label="Amount" required>
+<select id="cat" aria-label="Category"><option value="Food">Food</option><option value="Travel">Travel</option><option value="Bills">Bills</option><option value="Shopping">Shopping</option><option value="Study">Study</option><option value="Other">Other</option></select>
+<input id="date" type="date" aria-label="Date" required>
+<input id="note" placeholder="Note (optional)" aria-label="Note">
+<button data-t="3">Add expense</button>
+<small id="msg"></small>
+</form>
+<div class="card"><b data-t="4">History</b><input id="search" type="search" placeholder="Search note or category" aria-label="Search"><div id="list"></div></div>
+<button id="csv" type="button">Download CSV</button>
+<button id="share" type="button" data-t="5">Share on WhatsApp</button>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='expenses';
+let items=[], editing=null;
+try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const T=[
+['My expenses','Spent this month','Monthly budget (₹)','Add expense','History','Share on WhatsApp','No expenses yet.','Left','Over budget by','Close to your limit!','Note (optional)','Amount (₹)','Try this expense tracker:'],
+['నా ఖర్చులు','ఈ నెల ఖర్చు','నెల బడ్జెట్ (₹)','ఖర్చు చేర్చండి','చరిత్ర','WhatsAppలో పంచుకోండి','ఇంకా ఖర్చులు లేవు.','మిగిలింది','బడ్జెట్ దాటింది','పరిమితికి దగ్గరలో ఉన్నారు!','గమనిక (ఐచ్ఛికం)','మొత్తం (₹)','ఈ ఖర్చుల ట్రాకర్ వాడి చూడండి:'],
+['मेरे खर्च','इस महीने का खर्च','महीने का बजट (₹)','खर्च जोड़ें','इतिहास','WhatsApp पर भेजें','अभी कोई खर्च नहीं।','बाकी','बजट से ज़्यादा','आप सीमा के करीब हैं!','नोट (वैकल्पिक)','राशि (₹)','यह खर्च ट्रैकर आज़माएँ:']];
+const C={Food:['ఆహారం','भोजन'],Travel:['ప్రయాణం','यात्रा'],Bills:['బిల్లులు','बिल'],Shopping:['షాపింగ్','खरीदारी'],Study:['చదువు','पढ़ाई'],Other:['ఇతర','अन्य']};
+let lang=0,budget=0;
+try{lang=+localStorage.getItem('lang')||0;budget=+localStorage.getItem('budget')||0}catch(e){}
+const cn=c=>lang&&C[c]?C[c][lang-1]:c;
+const keep=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+function words(){
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=T[lang][e.dataset.t]);
+  for(const o of $('cat').options)o.textContent=cn(o.value);
+  $('note').placeholder=T[lang][10];$('amt').placeholder=T[lang][11];
+}
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const money=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+function save(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){$('msg').textContent='Could not save on this device.'}render()}
+function row(text,value){const d=document.createElement('div');d.className='row';for(const t of [text,value]){const s=document.createElement('span');s.textContent=t;d.append(s)}return d}
+function render(){
+  const month=items.filter(x=>x.date.startsWith($('month').value)), sums={};
+  const now=$('month').value===today().slice(0,7), q=$('search').value.trim().toLowerCase();
+  $('period').textContent=now?T[lang][1]:$('month').value;
+  month.forEach(x=>sums[x.cat]=(sums[x.cat]||0)+x.amt);
+  $('total').textContent=money(month.reduce((a,x)=>a+x.amt,0));
+  $('cats').replaceChildren(...Object.entries(sums).map(([k,v])=>row(cn(k),money(v))));
+  $('list').replaceChildren(...month.filter(x=>(x.cat+' '+cn(x.cat)+' '+x.note).toLowerCase().includes(q)).sort((a,b)=>b.date.localeCompare(a.date)).map(x=>{
+    const d=row(x.date+' · '+cn(x.cat)+(x.note?' · '+x.note:''),money(x.amt)), b=document.createElement('button');
+    b.textContent='✕';b.setAttribute('aria-label','Delete');
+    b.onclick=()=>{items=items.filter(i=>i!==x);save()};
+    const ed=document.createElement('button');ed.textContent='✎';ed.setAttribute('aria-label','Edit');
+    ed.onclick=()=>{editing=x.id;for(const k of ['amt','cat','date','note'])$(k).value=x[k];$('msg').textContent='Editing: change the details, then press Add expense to save.';$('f').scrollIntoView()};
+    d.append(ed,b);return d}));
+  if(!month.length)$('list').textContent=T[lang][6];
+  const top=Object.entries(sums).sort((a,b)=>b[1]-a[1])[0];
+  $('tip').textContent=top?'💡 '+cn(top[0])+': '+Math.round(top[1]*100/month.reduce((a,x)=>a+x.amt,0))+'%':'';
+  const spent=month.reduce((a,x)=>a+x.amt,0), left=budget-spent;
+  $('left').textContent=!budget?'':left<0?'⚠️ '+T[lang][8]+' '+money(-left):T[lang][7]+': '+money(left)+(spent>=budget*.8?' ⚠️ '+T[lang][9]:'');
+}
+$('f').onsubmit=e=>{e.preventDefault();if(editing!==null){items=items.filter(i=>i.id!==editing);editing=null;$('msg').textContent=''}items.push({id:Date.now(),amt:+$('amt').value,cat:$('cat').value,date:$('date').value,note:$('note').value.trim()});save();$('quick').value='';$('amt').value='';$('note').value=''};
+$('lang').value=lang;$('budget').value=budget||'';
+$('lang').onchange=e=>{lang=+e.target.value;keep('lang',lang);words();render()};
+$('budget').oninput=e=>{budget=+e.target.value;keep('budget',budget);render()};
+$('share').onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent(T[lang][12]+' '+location.href.split('#')[0]),'_blank');
+const K={Food:/lunch|dinner|breakfast|tea|coffee|grocer|milk|food|భోజనం|పాలు|खाना|दूध/i,Travel:/bus|auto|cab|train|petrol|fuel|బస్|ఆటో|बस|ऑटो/i,Bills:/bill|rent|recharge|electric|బిల్లు|बिल|किराया/i,Shopping:/shirt|dress|shoe|shopping|బట్టలు|कपड़े/i,Study:/book|pen|course|fee|పుస్తకం|किताब/i};
+function quick(){
+  const t=$('quick').value, n=t.replace(/(\d),(?=\d)/g,'$1').match(/\d+(\.\d+)?/);
+  $('amt').value=n?n[0]:'';
+  $('cat').value=Object.keys(K).find(k=>K[k].test(t))||'Other';
+  $('note').value=t.replace(/[₹\d.,]+/g,'').trim();
+}
+$('quick').oninput=quick;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR)$('mic').hidden=true;
+$('mic').onclick=()=>{const r=new SR();r.lang=['en-IN','te-IN','hi-IN'][lang];
+  r.onresult=e=>{$('quick').value=e.results[0][0].transcript;quick()};
+  r.onerror=()=>$('msg').textContent='Voice did not work. Please type instead.';
+  r.start()};
+$('date').value=today();
+$('month').value=today().slice(0,7);
+$('month').onchange=()=>{if(!$('month').value)$('month').value=today().slice(0,7);render()};
+$('search').oninput=render;
+$('csv').onclick=()=>{
+  const cell=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  const rows=[['Date','Category','Amount','Note'],...items.map(x=>[x.date,x.cat,x.amt,x.note])];
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));
+  a.download='expenses.csv';a.click();
+};
+words();
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+<script type="module" src="cloud.js"></script>
+</body>
+</html>
